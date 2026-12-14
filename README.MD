@@ -1,6 +1,6 @@
 # PopupLib
 
-Windows that look like the game's own. Nothing patches the game's windows: PopupLib draws its own overlay canvas (sorting order 30000) and works in every scene. The look is sampled from the game's UI at runtime, so it keeps matching after a game update.
+Windows that look like the game's own. Nothing patches the game's windows: PopupLib draws its own overlay canvas (sorting order 30000) and works in every scene. The default look follows the game's menus (purple panels, rounded corners, cyan highlight) and is drawn in code; only the font is taken from the game at runtime.
 
 ## Presets
 
@@ -41,6 +41,6 @@ Elements are in `PopupLib.UI.Elements`: `Label`, `ActionButton`, `TextBox`, `Che
 
 ## Other
 
-`PopupLib.UI.Events` reports scene, menu, search and pause changes. `PopupUtils` has `ShowInfo`, `ActiveMenu`, `IsGamePaused` and similar. `WindowManager` lists open windows. Settings are in `UserData/PopupLib.cfg`: `Debug` for extra logging and `DumpSkin` to write what the skin sampler found to the log.
+`PopupLib.UI.Events` reports scene, menu, search and pause changes. `PopupUtils` has `ShowInfo`, `ActiveMenu`, `IsGamePaused` and similar. `WindowManager` lists open windows. Settings are in `UserData/PopupLib.cfg`: `Debug` for extra logging and `DumpSkin` to write what the skin sampler found to the log, and `SampleGameSkin` to copy colours, sizes and sprites from the game's message box instead of using the built-in look (experimental).
 
 Limits: no keyboard or gamepad navigation, and the game keeps running under open windows.

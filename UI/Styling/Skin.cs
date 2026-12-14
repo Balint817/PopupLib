@@ -5,8 +5,9 @@ using UnityEngine.UI;
 namespace PopupLib.UI.Styling
 {
     /// <summary>
-    /// Everything that decides how a window looks. The default instance is sampled from the game's own
-    /// message box the first time it is needed; anything the sampler cannot find keeps the built-in value.
+    /// Everything that decides how a window looks. The built-in values follow the game's own menus (purple
+    /// panels, rounded corners, cyan highlight). Only the font and the canvas scaling are taken from the game;
+    /// the <c>SampleGameSkin</c> preference lets the sampler copy colours and sprites too.
     /// Mods can adjust the result through <see cref="Customize"/>, or give a single window its own copy.
     /// </summary>
     public sealed class Skin
@@ -17,44 +18,57 @@ namespace PopupLib.UI.Styling
 
         // Text
         public Font Font;
-        public int TitleSize = 44;
+        public int TitleSize = 40;
         public int BodySize = 30;
         public int SmallSize = 24;
-        public int ButtonSize = 30;
-        public Color TitleColor = Color.white;
-        public Color TextColor = Color.white;
-        public Color MutedColor = new Color(1f, 1f, 1f, 0.6f);
-        public Color LinkColor = new Color(0.45f, 0.78f, 1f, 1f);
-        public Color LinkHoverColor = new Color(0.75f, 0.9f, 1f, 1f);
+        public int ButtonSize = 28;
+        public Color TitleColor = Hex(0xBC7EFF);
+        public Color TextColor = Hex(0xBC7EFF);
+        public Color MutedColor = new Color(0.74f, 0.49f, 1f, 0.65f);
+        public Color LinkColor = Hex(0xFD3CFF);
+        public Color LinkHoverColor = Hex(0xFF9CFF);
 
         // Window frame
-        public Color BackdropColor = new Color(0f, 0f, 0f, 0.6f);
+        public Color BackdropColor = new Color(0.14f, 0.012f, 0.24f, 0.78f);
         public Sprite PanelSprite;
         public Image.Type PanelImageType = Image.Type.Sliced;
-        public Color PanelColor = new Color(0.1f, 0.09f, 0.16f, 0.98f);
+        public Color PanelColor = Hex(0x583191);
         public float PanelWidth = 1000f;
-        public float PanelPadding = 40f;
+        public float PanelPadding = 36f;
         public float Spacing = 20f;
-        public Color SeparatorColor = new Color(1f, 1f, 1f, 0.15f);
+        public Color SeparatorColor = new Color(0.42f, 0.26f, 0.85f, 0.55f);
 
-        // Buttons
+        // Inset areas, such as the list and the content of a forum window
+        public Sprite InsetSprite;
+        public Color InsetColor = Hex(0x451578);
+        public Color SideInsetColor = Hex(0x4D2A87);
+        public float InsetPadding = 24f;
+
+        // Scroll bars
+        public float ScrollbarWidth = 14f;
+        public Color ScrollbarTrackColor = Hex(0x390063);
+        public Color ScrollbarHandleColor = Hex(0x7D00FF);
+
+        // Buttons. Primary is the highlighted look (the cyan of a selected entry), Secondary the plain one.
         public Sprite ButtonSprite;
         public Image.Type ButtonImageType = Image.Type.Sliced;
-        public Color ButtonColor = new Color(1f, 0.46f, 0.67f, 1f);
-        public Color ButtonTextColor = Color.white;
+        public Color ButtonColor = Hex(0x09EBFF);
+        public Color ButtonTextColor = Hex(0x5657FF);
+        public Color SecondaryButtonColor = Hex(0x4C1E85);
+        public Color SecondaryButtonTextColor = Hex(0x8F63F0);
         public Selectable.Transition ButtonTransition = Selectable.Transition.ColorTint;
         public ColorBlock ButtonColors = DefaultButtonColors();
         public SpriteState ButtonSpriteState;
-        public float ButtonHeight = 90f;
+        public float ButtonHeight = 84f;
         public float ButtonMinWidth = 260f;
 
         // Inputs and toggles
-        public Color InputColor = new Color(0f, 0f, 0f, 0.35f);
-        public Color InputTextColor = Color.white;
-        public Color InputPlaceholderColor = new Color(1f, 1f, 1f, 0.4f);
+        public Color InputColor = Hex(0x340A5C);
+        public Color InputTextColor = Hex(0xDDB8FF);
+        public Color InputPlaceholderColor = new Color(0.74f, 0.49f, 1f, 0.45f);
         public float InputHeight = 80f;
-        public Color CheckBoxColor = new Color(0f, 0f, 0f, 0.35f);
-        public Color CheckMarkColor = new Color(1f, 0.46f, 0.67f, 1f);
+        public Color CheckBoxColor = Hex(0x340A5C);
+        public Color CheckMarkColor = Hex(0x09EBFF);
 
         // Animation
         public float FadeSeconds = 0.12f;
@@ -62,7 +76,7 @@ namespace PopupLib.UI.Styling
         private static Skin current;
         private static float retryAt;
 
-        /// <summary>True when values were read from one of the game's own message boxes.</summary>
+        /// <summary>True when the font was read from one of the game's own message boxes.</summary>
         public bool SampledFromGame { get; internal set; }
 
         /// <summary>Raised once after the sampler has run and before the skin is used. Edit the instance in place.</summary>
@@ -91,22 +105,38 @@ namespace PopupLib.UI.Styling
 
         public Skin Clone() => (Skin)MemberwiseClone();
 
-        /// <summary>Hard-coded look used when nothing could be sampled.</summary>
+        /// <summary>The built-in look, before anything is read from the game.</summary>
         public static Skin CreateFallback()
         {
             var skin = new Skin();
             skin.Font = FindBuiltinFont();
+            try
+            {
+                skin.PanelSprite = Shapes.Rounded(36);
+                skin.InsetSprite = Shapes.Rounded(24);
+                skin.ButtonSprite = Shapes.Rounded(22);
+            }
+            catch (Exception e)
+            {
+                Log.Warn("Could not draw the rounded sprites, windows will have square corners: " + e.Message);
+            }
             return skin;
+        }
+
+        /// <summary>A colour from 0xRRGGBB.</summary>
+        public static Color Hex(int rgb)
+        {
+            return new Color(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
         }
 
         internal static ColorBlock DefaultButtonColors()
         {
             var c = ColorBlock.defaultColorBlock;
-            c.normalColor = Color.white;
-            c.highlightedColor = new Color(1f, 1f, 1f, 1f);
-            c.pressedColor = new Color(0.78f, 0.78f, 0.78f, 1f);
-            c.selectedColor = Color.white;
-            c.disabledColor = new Color(0.6f, 0.6f, 0.6f, 0.5f);
+            c.normalColor = new Color(0.94f, 0.94f, 0.94f, 1f);
+            c.highlightedColor = Color.white;
+            c.pressedColor = new Color(0.74f, 0.74f, 0.74f, 1f);
+            c.selectedColor = new Color(0.94f, 0.94f, 0.94f, 1f);
+            c.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.55f);
             c.colorMultiplier = 1f;
             c.fadeDuration = 0.08f;
             return c;

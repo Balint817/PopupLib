@@ -18,6 +18,9 @@ namespace PopupLib.UI.Elements
 
         public Column Content { get; } = new Column();
 
+        /// <summary>Draws a rounded background behind the scrolled content, using the skin's inset look.</summary>
+        public ScrollerBackground Background { get; set; }
+
         /// <summary>Never grow beyond this many canvas units. Zero or less means unlimited.</summary>
         public float MaxHeight { get; set; }
 
@@ -40,6 +43,14 @@ namespace PopupLib.UI.Elements
             var rt = UiFactory.Create("Scroller", parent);
             layout = rt.gameObject.AddComponent<LayoutElement>();
             layout.flexibleWidth = 1f;
+
+            if (Background != ScrollerBackground.None)
+            {
+                var color = Background == ScrollerBackground.Side ? Style.SideInsetColor : Style.InsetColor;
+                UiFactory.AddImage(rt.gameObject, Style.InsetSprite, color, Image.Type.Sliced, false);
+                int pad = Mathf.RoundToInt(Style.InsetPadding);
+                Content.Padding = new Thickness(pad * 0.5f, pad * 0.5f, pad * 0.5f, pad * 0.5f);
+            }
 
             var viewport = UiFactory.Create("Viewport", rt);
             UiFactory.Stretch(viewport);
@@ -66,8 +77,41 @@ namespace PopupLib.UI.Elements
             scroll.scrollSensitivity = 40f;
             scroll.inertia = true;
 
+            var bar = CreateScrollbar(rt);
+            scroll.verticalScrollbar = bar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+            scroll.verticalScrollbarSpacing = 6f;
+
             appliedHeight = -1;
             return rt.gameObject;
+        }
+
+        private Scrollbar CreateScrollbar(RectTransform parent)
+        {
+            var barRt = UiFactory.Create("Scrollbar", parent);
+            barRt.anchorMin = new Vector2(1f, 0f);
+            barRt.anchorMax = new Vector2(1f, 1f);
+            barRt.pivot = new Vector2(1f, 1f);
+            barRt.sizeDelta = new Vector2(Style.ScrollbarWidth, 0f);
+            barRt.anchoredPosition = new Vector2(-6f, 0f);
+            UiFactory.AddImage(barRt.gameObject, Style.InsetSprite, Style.ScrollbarTrackColor, Image.Type.Sliced, true);
+
+            var area = UiFactory.Create("Sliding Area", barRt);
+            UiFactory.Stretch(area);
+
+            var handle = UiFactory.Create("Handle", area);
+            handle.anchorMin = Vector2.zero;
+            handle.anchorMax = Vector2.one;
+            handle.offsetMin = Vector2.zero;
+            handle.offsetMax = Vector2.zero;
+            var handleImage = UiFactory.AddImage(handle.gameObject, Style.InsetSprite, Style.ScrollbarHandleColor, Image.Type.Sliced, true);
+
+            var bar = barRt.gameObject.AddComponent<Scrollbar>();
+            bar.handleRect = handle;
+            bar.targetGraphic = handleImage;
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.transition = Selectable.Transition.None;
+            return bar;
         }
 
         protected internal override void Tick()
@@ -101,6 +145,15 @@ namespace PopupLib.UI.Elements
             scroll = null; layout = null;
             base.Teardown();
         }
+    }
+
+    public enum ScrollerBackground
+    {
+        None,
+        /// <summary>The darker panel used for content.</summary>
+        Content,
+        /// <summary>The slightly lighter panel used for lists beside content.</summary>
+        Side,
     }
 
     public class Tab

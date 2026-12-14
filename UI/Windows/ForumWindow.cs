@@ -35,8 +35,8 @@ namespace PopupLib.UI.Windows
         public int Count => ForumObjects.Count;
         public int SelectedIndex { get; private set; } = -1;
 
-        public float ListWidth { get; set; } = 420f;
-        public float ViewHeight { get; set; } = 620f;
+        public float ListWidth { get; set; } = 400f;
+        public float ViewHeight { get; set; } = 640f;
 
         /// <summary>Open http and https links in the browser. Off by default here, so a handler can decide.</summary>
         public bool OpenUrls { get; set; }
@@ -53,24 +53,32 @@ namespace PopupLib.UI.Windows
         {
             listButtons.Clear();
             SelectedIndex = -1;
-            var row = body.Add(new Row { StretchChildren = true, ChildAlignment = TextAnchor.UpperLeft, Spacing = 30f });
+            var row = body.Add(new Row { StretchChildren = true, ChildAlignment = TextAnchor.UpperLeft, Spacing = 24f });
 
-            var list = row.Add(new Scroller { PreferredWidth = ListWidth, MinWidth = ListWidth, PreferredHeight = ViewHeight, FlexibleWidth = 0 });
+            var list = row.Add(new Scroller
+            {
+                PreferredWidth = ListWidth,
+                MinWidth = ListWidth,
+                PreferredHeight = ViewHeight,
+                FlexibleWidth = 0,
+                Background = ScrollerBackground.Side,
+            });
+            list.Content.Spacing = 14f;
             for (int i = 0; i < ForumObjects.Count; i++)
             {
                 int index = i;
                 var button = new ActionButton(TitleFor(ForumObjects[i]), () => Select(index), ButtonEmphasis.Secondary);
-                button.PreferredWidth = ListWidth;
                 listButtons.Add(button);
                 list.Content.Add(button);
             }
 
-            detail = row.Add(new Scroller { PreferredHeight = ViewHeight, FlexibleWidth = 1f });
+            detail = row.Add(new Scroller { PreferredHeight = ViewHeight, FlexibleWidth = 1f, Background = ScrollerBackground.Content });
+            detail.Content.Spacing = 18f;
         }
 
         protected override void ComposeFooter(Row footer)
         {
-            footer.Add(new ActionButton(CloseText ?? CommonStrings.Close, () => Close(CloseReason.Button)));
+            footer.Add(new ActionButton(CloseText ?? CommonStrings.Close, () => Close(CloseReason.Button)) { PreferredWidth = 360f, FlexibleWidth = 0f });
         }
 
         protected override void OnShown()

@@ -78,7 +78,7 @@ namespace PopupLib.UI.Elements
             button.onClick.AddListener(Il2.Act(Fire));
 
             var group = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
-            group.padding = new RectOffset(30, 30, 10, 10);
+            group.padding = new RectOffset(24, 24, 10, 10);
             group.childAlignment = TextAnchor.MiddleCenter;
             group.childControlWidth = true;
             group.childControlHeight = true;
@@ -91,9 +91,9 @@ namespace PopupLib.UI.Elements
 
             var textRt = UiFactory.Create("Text", rt);
             text = UiFactory.AddText(textRt.gameObject, Style, Style.ButtonSize, Style.ButtonTextColor, TextAnchor.MiddleCenter);
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
             lastLabel = null;
             ApplyLabel();
+            ApplyLook();
             return rt.gameObject;
         }
 
@@ -101,11 +101,9 @@ namespace PopupLib.UI.Elements
         {
             if (button == null) return;
             UiFactory.ApplyButtonLook(button, image, Style);
-            if (emphasis == ButtonEmphasis.Secondary)
-            {
-                Color c = Style.ButtonColor;
-                image.color = new Color(c.r * 0.55f, c.g * 0.55f, c.b * 0.55f, c.a);
-            }
+            bool primary = emphasis == ButtonEmphasis.Primary;
+            image.color = primary ? Style.ButtonColor : Style.SecondaryButtonColor;
+            if (text != null) text.color = primary ? Style.ButtonTextColor : Style.SecondaryButtonTextColor;
         }
 
         private void ApplyLabel()
@@ -180,7 +178,7 @@ namespace PopupLib.UI.Elements
         protected override GameObject Create(Transform parent)
         {
             var rt = UiFactory.Create("TextBox", parent);
-            var bg = UiFactory.AddImage(rt.gameObject, null, Style.InputColor, Image.Type.Simple, true);
+            var bg = UiFactory.AddImage(rt.gameObject, Style.InsetSprite, Style.InputColor, Image.Type.Sliced, true);
             input = rt.gameObject.AddComponent<InputField>();
             input.targetGraphic = bg;
 
@@ -188,7 +186,7 @@ namespace PopupLib.UI.Elements
             le.minHeight = Multiline ? Style.InputHeight * 3f : Style.InputHeight;
 
             var area = UiFactory.Create("Text Area", rt);
-            UiFactory.Stretch(area, 20, 10, 20, 10);
+            UiFactory.Stretch(area, 24, 10, 24, 10);
             area.gameObject.AddComponent<RectMask2D>();
 
             var ph = UiFactory.Create("Placeholder", area);
@@ -284,14 +282,14 @@ namespace PopupLib.UI.Elements
 
             float box = Mathf.Round(Style.BodySize * 1.5f);
             var boxRt = UiFactory.Create("Box", rt);
-            var boxImage = UiFactory.AddImage(boxRt.gameObject, null, Style.CheckBoxColor, Image.Type.Simple, false);
+            var boxImage = UiFactory.AddImage(boxRt.gameObject, Style.ButtonSprite, Style.CheckBoxColor, Image.Type.Sliced, false);
             var boxLe = boxRt.gameObject.AddComponent<LayoutElement>();
             boxLe.preferredWidth = box; boxLe.preferredHeight = box;
             boxLe.minWidth = box; boxLe.minHeight = box;
 
             var markRt = UiFactory.Create("Mark", boxRt);
             UiFactory.Stretch(markRt, box * 0.2f, box * 0.2f, box * 0.2f, box * 0.2f);
-            var mark = UiFactory.AddImage(markRt.gameObject, null, Style.CheckMarkColor, Image.Type.Simple, false);
+            var mark = UiFactory.AddImage(markRt.gameObject, Style.ButtonSprite, Style.CheckMarkColor, Image.Type.Sliced, false);
 
             var textRt = UiFactory.Create("Label", rt);
             text = UiFactory.AddText(textRt.gameObject, Style, Style.BodySize, Style.TextColor, TextAnchor.MiddleLeft);

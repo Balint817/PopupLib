@@ -8,6 +8,7 @@ namespace PopupLib
         private static MelonLogger.Instance logger;
         internal static MelonPreferences_Entry<bool> DebugEntry;
         internal static MelonPreferences_Entry<bool> DumpSkinEntry;
+        internal static MelonPreferences_Entry<bool> SampleColorsEntry;
 
         internal static void Init(MelonLogger.Instance instance)
         {
@@ -17,7 +18,11 @@ namespace PopupLib
             DebugEntry = cat.CreateEntry("Debug", false, description: "Verbose logging.");
             DumpSkinEntry = cat.CreateEntry("DumpSkin", false,
                 description: "Log what the skin sampler found in the game's own message box, and the box's hierarchy.");
+            SampleColorsEntry = cat.CreateEntry("SampleGameSkin", false,
+                description: "Copy colours, sizes and sprites from the game's own message box instead of using the built-in menu look. Experimental.");
         }
+
+        internal static bool SampleColorsEnabled => SampleColorsEntry != null && SampleColorsEntry.Value;
 
         internal static bool DebugEnabled => DebugEntry != null && DebugEntry.Value;
 

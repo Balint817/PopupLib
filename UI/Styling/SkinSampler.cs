@@ -8,9 +8,10 @@ using UnityEngine.UI;
 namespace PopupLib.UI.Styling
 {
     /// <summary>
-    /// Copies fonts, colours and sprites from one of the game's own message boxes. It looks things up by
+    /// Copies the font from one of the game's own message boxes, and with the SampleGameSkin preference also
+    /// its colours, sizes and sprites. It looks things up by
     /// component type and by size, never by object name, so a reshuffled prefab is more likely to degrade
-    /// to the fallback skin than to break. This is a heuristic: use the DumpSkin preference to see what it picked.
+    /// to the built-in skin than to break. The full copy is a heuristic: use the DumpSkin preference to see what it picked.
     /// </summary>
     internal static class SkinSampler
     {
@@ -98,6 +99,20 @@ namespace PopupLib.UI.Styling
             {
                 if (t == msg) continue;
                 if (title == null || t.fontSize > title.fontSize) title = t;
+            }
+
+            if (!Log.SampleColorsEnabled)
+            {
+                var label = buttons.Count > 0 ? buttons[0].GetComponentInChildren<Text>(true) : null;
+                var source = msg != null && msg.font != null ? msg : label;
+                if (source != null && source.font != null)
+                {
+                    skin.Font = source.font;
+                    skin.SampledFromGame = true;
+                }
+                if (Log.DumpSkinEntry != null && Log.DumpSkinEntry.Value)
+                    Dump(box, skin, msg, title, null, null);
+                return;
             }
 
             if (msg != null)
