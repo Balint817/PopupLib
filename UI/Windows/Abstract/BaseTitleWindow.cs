@@ -1,22 +1,20 @@
-﻿using LocalizeLib;
+using LocalizeLib;
 
 namespace PopupLib.UI.Windows.Abstract
 {
+    /// <summary>A window with a title in its header.</summary>
     public abstract class BaseTitleWindow : BaseWindow
     {
+        protected BaseTitleWindow() { }
 
-        /// <summary>
-        /// The title of the window
-        /// </summary>
-        public LocalString? Title;
-        protected virtual void SetText()
+        protected BaseTitleWindow(LocalString title)
         {
-            MessageBox.MessageBoxTitle = Title?.Current() ?? "";
+            Title = title;
         }
 
-        protected override void OnShow()
-        {
-            SetText();
-        }
+        /// <summary>Shown in the header. The window has no header while this is null and no close button is shown.</summary>
+        public LocalString Title { get; set; }
+
+        protected override LocalString HeaderTitle => Title;
     }
 }

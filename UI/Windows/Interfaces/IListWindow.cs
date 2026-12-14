@@ -1,9 +1,13 @@
-﻿namespace PopupLib.UI.Windows.Interfaces
+namespace PopupLib.UI.Windows.Interfaces
 {
+    /// <summary>A window that shows a list of entries and tracks which one is selected.</summary>
     public interface IListWindow
     {
-        event SelectionChangedHandler? OnSelectionChanged;
+        int Count { get; }
 
-        delegate void SelectionChangedHandler(IListWindow window, int objectIndex);
+        /// <summary>The selected entry, or -1 while nothing is selected.</summary>
+        int SelectedIndex { get; }
+
+        void Select(int index);
     }
 }

@@ -1,132 +1,138 @@
-﻿using Il2Cpp;
-using Il2CppAssets.Scripts.PeroTools.Commons;
-using PopupLib.Records;
-using PopupLib.UI.Components;
-using PopupLib.UI.Windows.Abstract;
-using PopupLib.UI.Windows.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LocalizeLib;
+using PopupLib.UI.Components;
+using PopupLib.UI.Elements;
+using PopupLib.UI.Windows.Abstract;
+using PopupLib.UI.Windows.Interfaces;
 using UnityEngine;
-using static PopupLib.UI.Windows.Interfaces.IListWindow;
-using BulletinController = Il2CppAssets.Scripts.UI.Panels.Bulletin.PnlStageBulletinController;
-using BulletinDict = Il2CppSystem.Collections.Generic.Dictionary<string, Il2CppSystem.Collections.Generic.List<Il2CppAssets.Scripts.UI.Panels.Bulletin.PnlStageBulletinDataModel>>;
-using BulletinList = Il2CppSystem.Collections.Generic.List<Il2CppAssets.Scripts.UI.Panels.Bulletin.PnlStageBulletinDataModel>;
 
 namespace PopupLib.UI.Windows
 {
     /// <summary>
-    /// Displays a forum window which can contain seperate tabs of contents. (notifications tab in settings)
+    /// A list of titles on the left and the selected entry on the right. Entries can contain links
+    /// (<c>&lt;link=id&gt;text&lt;/link&gt;</c>); see <see cref="OnLinkClicked"/>.
     /// </summary>
-    public class ForumWindow : BaseWindow, IListWindow
+    public class ForumWindow : BaseTitleWindow, IListWindow
     {
-        public override bool Show()
-        {
-            //if (BulletinManagerFix.StoreOriginal == null)
-            //{
-            //    MessageBox.Cast<BulletinController>().RefreshBulletinInfo();
-            //}
-            return base.Show();
-        }
-        public override bool IsLoaded => PopupUtils.CurrentScene == SceneDefinitions.MainMenu;
-        protected override bool IsShowReadyPrivate => true;
+        private Scroller detail;
+        private readonly List<ActionButton> listButtons = new List<ActionButton>();
+        private Texture2D shownTexture;
+        private int seenLanguageVersion;
 
-        internal static BaseMessageBoxWrapper wrapper = null!;
-        protected internal override BaseMessageBoxWrapper wrapperInstance => wrapper;
-        protected internal void HandleSelection(int idx)
-        {
-            OnSelectionChanged?.GenericEventSafeInvokeCheckless(nameof(OnSelectionChanged), this, idx);
-        }
-        public event SelectionChangedHandler? OnSelectionChanged;
-        protected override void InitMessageBox()
-        {
-            base.InitMessageBox();
-            MessageBox.Cast<BulletinController>().m_BulletinView.languageChangDirty = true;
-        }
-        protected override void HandleManagedShowEarly()
-        {
-            //if (ForumObjects.Count == 0)
-            //{
-            //    this.ForceClose();
-            //    return;
-            //}
-            var bulletin = MessageBox.Cast<BulletinController>();
+        public ForumWindow(params ForumObject[] forumObjects) : this((IEnumerable<ForumObject>)forumObjects) { }
 
-            var bulletDict = bulletin.m_BulletinDataModels = new BulletinDict();
-            for (int i = 0; i < ForumObjects.Count; i++)
-            {
-                var current = ForumObjects[i];
-                foreach (var item in current.GetBulletins(i))
-                {
-                    BulletinList l;
-                    if (!bulletDict.ContainsKey(item.Item1))
-                    {
-                        l = bulletDict[item.Item1] = new BulletinList();
-                    }
-                    else
-                    {
-                        l = bulletDict[item.Item1];
-                    }
-                    l.Add(item.Item2);
-                }
-            }
-            var bulletinSelect = MessageBox.gameObject.GetComponent<PnlBulletinSelect>();
-            var scrollView = bulletinSelect.scrollViewObj; // TODO: figure out why this is here lol
-            MessageBox.Cast<BulletinController>().m_BulletinView.languageChangDirty = true;
-            bulletin.RefreshUI();
-            base.HandleManagedShowEarly();
-        }
-
-        protected override void HandleClose()
-        {
-            var bulletin = MessageBox.Cast<BulletinController>();
-            var del = OnLinkClick;
-            var textContent = bulletin.m_BulletinView.m_CommonProperty.textContent;
-            textContent.onLinkClick -= del;
-            if (originalWrapMode is { } wrapMode)
-            {
-                textContent.horizontalOverflow = wrapMode;
-            }
-        }
-        private HorizontalWrapMode? originalWrapMode;
-        protected override void HandleManagedShow()
-        {
-            var bulletin = MessageBox.Cast<BulletinController>();
-            var linkClickDel = OnLinkClick;
-            var textContent = bulletin.m_BulletinView.m_CommonProperty.textContent;
-            textContent.onLinkClick += linkClickDel;
-            originalWrapMode = textContent.horizontalOverflow;
-            textContent.horizontalOverflow = HorizontalWrapMode.Wrap;
-        }
-        protected void OnLinkClick(string arg)
-        {
-            OnLinkClicked?.GenericEventSafeInvokeCheckless(nameof(OnLinkClicked), this, arg);
-        }
-
-        public event Action<ForumWindow, string>? OnLinkClicked;
-
-        private List<ForumObject> _forumObjects;
-
-        public List<ForumObject> ForumObjects
-        {
-            get
-            {
-                return _forumObjects;
-            }
-            set
-            {
-                _forumObjects = value ?? throw new ArgumentNullException(nameof(value));
-            }
-        }
-#pragma warning disable CS8618
-        public ForumWindow(params ForumObject[] forumObjects)
-        {
-            ForumObjects = forumObjects.ToList();
-        }
         public ForumWindow(IEnumerable<ForumObject> forumObjects)
         {
-            ForumObjects = forumObjects.ToList();
+            ForumObjects = forumObjects == null ? new List<ForumObject>() : forumObjects.ToList();
+            Width = 1500f;
+            ScrollBody = false;
         }
-#pragma warning restore CS8618
+
+        public List<ForumObject> ForumObjects { get; set; }
+
+        public int Count => ForumObjects.Count;
+        public int SelectedIndex { get; private set; } = -1;
+
+        public float ListWidth { get; set; } = 420f;
+        public float ViewHeight { get; set; } = 620f;
+
+        /// <summary>Open http and https links in the browser. Off by default here, so a handler can decide.</summary>
+        public bool OpenUrls { get; set; }
+
+        public LocalString CloseText { get; set; } = CommonStrings.Close;
+
+        /// <summary>Raised after another entry was selected, with the window and the new index.</summary>
+        public event Action<IListWindow, int> OnSelectionChanged;
+
+        /// <summary>Raised when a link in the content was clicked, with the id from the link tag.</summary>
+        public event Action<ForumWindow, string> OnLinkClicked;
+
+        protected override void ComposeBody(Column body)
+        {
+            listButtons.Clear();
+            SelectedIndex = -1;
+            var row = body.Add(new Row { StretchChildren = true, ChildAlignment = TextAnchor.UpperLeft, Spacing = 30f });
+
+            var list = row.Add(new Scroller { PreferredWidth = ListWidth, MinWidth = ListWidth, PreferredHeight = ViewHeight, FlexibleWidth = 0 });
+            for (int i = 0; i < ForumObjects.Count; i++)
+            {
+                int index = i;
+                var button = new ActionButton(TitleFor(ForumObjects[i]), () => Select(index), ButtonEmphasis.Secondary);
+                button.PreferredWidth = ListWidth;
+                listButtons.Add(button);
+                list.Content.Add(button);
+            }
+
+            detail = row.Add(new Scroller { PreferredHeight = ViewHeight, FlexibleWidth = 1f });
+        }
+
+        protected override void ComposeFooter(Row footer)
+        {
+            footer.Add(new ActionButton(CloseText ?? CommonStrings.Close, () => Close(CloseReason.Button)));
+        }
+
+        protected override void OnShown()
+        {
+            if (ForumObjects.Count > 0) Select(0);
+        }
+
+        protected override void OnTick(float deltaTime)
+        {
+            // A picture that was still downloading when the entry was selected.
+            if (SelectedIndex < 0 || SelectedIndex >= ForumObjects.Count) return;
+            var texture = ForumObjects[SelectedIndex].Texture;
+            if (texture != shownTexture || seenLanguageVersion != LocalizeLib.Utils.LanguageVersion)
+                ShowEntry(SelectedIndex, false);
+        }
+
+        private static string TitleFor(ForumObject entry)
+        {
+            string title = entry.Titles != null ? entry.Titles.Current() : string.Empty;
+            return entry.IsNew ? title + "  *" : title;
+        }
+
+        public void Select(int index)
+        {
+            if (!IsOpen || index < 0 || index >= ForumObjects.Count) return;
+            ShowEntry(index, true);
+
+            try { OnSelectionChanged?.Invoke(this, index); }
+            catch (Exception e) { Fail("OnSelectionChanged handler", e); }
+        }
+
+        private void ShowEntry(int index, bool resetScroll)
+        {
+            SelectedIndex = index;
+            seenLanguageVersion = LocalizeLib.Utils.LanguageVersion;
+            var entry = ForumObjects[index];
+            entry.IsNew = false;
+
+            for (int i = 0; i < listButtons.Count && i < ForumObjects.Count; i++)
+            {
+                listButtons[i].Label = TitleFor(ForumObjects[i]);
+                listButtons[i].Emphasis = i == index ? ButtonEmphasis.Primary : ButtonEmphasis.Secondary;
+            }
+
+            float scroll = detail.ScrollPosition;
+            detail.Content.Clear();
+            if (entry.Titles != null)
+                detail.Content.Add(new Label(entry.Titles, LabelStyle.Title));
+
+            shownTexture = entry.Texture;
+            if (shownTexture != null) detail.Content.Add(new Picture(shownTexture));
+
+            if (entry.Contents != null)
+            {
+                var content = detail.Content.Add(new Label(entry.Contents) { OpenUrls = OpenUrls });
+                content.LinkClicked += id =>
+                {
+                    try { OnLinkClicked?.Invoke(this, id); }
+                    catch (Exception e) { Fail("OnLinkClicked handler", e); }
+                };
+            }
+            detail.ScrollPosition = resetScroll ? 1f : scroll;
+        }
     }
 }

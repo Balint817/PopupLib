@@ -1,159 +1,193 @@
-﻿using MelonLoader;
-using PopupLib.UI.Windows;
-using PopupLib.UI.Windows.Abstract;
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using PopupLib.UI.Styling;
+using PopupLib.UI.Windows;
+using PopupLib.UI.Windows.Abstract;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace PopupLib.UI
 {
-    internal static class WindowManager
+    /// <summary>
+    /// Owns the overlay canvas the windows live on and decides which window is visible when.
+    /// Windows are normally shown through <see cref="Window.Show"/>; this class is the place to ask
+    /// what is currently open or to close everything.
+    /// </summary>
+    public static class WindowManager
     {
-        private static readonly List<BaseWindow> _windows = new List<BaseWindow>();
-        internal static bool Add(BaseWindow window)
+        private static readonly List<BaseWindow> open = new List<BaseWindow>();
+        private static readonly Queue<BaseWindow> queue = new Queue<BaseWindow>();
+        private static GameObject rootObject;
+        private static Canvas canvas;
+        private static CanvasScaler scaler;
+        private static bool escapeUnavailable;
+
+        /// <summary>Sorting order of the overlay canvas. The game's own overlays sit well below the default.</summary>
+        public static int SortingOrder { get; set; } = 30000;
+
+        public static IReadOnlyList<BaseWindow> OpenWindows => open;
+        public static BaseWindow Top => open.Count > 0 ? open[open.Count - 1] : null;
+        public static bool AnyOpen => open.Count > 0;
+        public static int QueuedCount => queue.Count;
+
+        public static event Action<BaseWindow> WindowOpened;
+        public static event Action<BaseWindow> WindowClosed;
+
+        public static bool Show(BaseWindow window)
         {
-            if (_windows.Contains(window))
+            if (window == null) throw new ArgumentNullException(nameof(window));
+            if (window.IsOpen || window.IsQueued) return false;
+
+            switch (window.Mode)
             {
+                case ShowMode.Queue:
+                    if (open.Count > 0 || queue.Count > 0)
+                    {
+                        queue.Enqueue(window);
+                        window.IsQueued = true;
+                        return true;
+                    }
+                    break;
+                case ShowMode.Replace:
+                    CloseAll(CloseReason.Replaced);
+                    break;
+            }
+            return OpenNow(window);
+        }
+
+        public static void CloseAll(CloseReason reason)
+        {
+            while (queue.Count > 0) queue.Dequeue().IsQueued = false;
+            foreach (var w in open.ToArray()) w.Close(reason);
+        }
+
+        internal static void Unqueue(BaseWindow window)
+        {
+            if (!window.IsQueued) return;
+            var keep = new List<BaseWindow>();
+            while (queue.Count > 0)
+            {
+                var w = queue.Dequeue();
+                if (w != window) keep.Add(w);
+            }
+            foreach (var w in keep) queue.Enqueue(w);
+            window.IsQueued = false;
+        }
+
+        internal static void Remove(BaseWindow window)
+        {
+            open.Remove(window);
+            try { WindowClosed?.Invoke(window); }
+            catch (Exception e) { Log.Error("WindowClosed handler", e); }
+        }
+
+        private static bool OpenNow(BaseWindow window)
+        {
+            try
+            {
+                EnsureRoot();
+                window.IsQueued = false;
+                open.Add(window);
+                window.Open(rootObject.transform);
+                try { WindowOpened?.Invoke(window); }
+                catch (Exception e) { Log.Error("WindowOpened handler", e); }
+                return true;
+            }
+            catch (Exception e)
+            {
+                window.Fail("Open", e);
+                open.Remove(window);
+                window.Abort();
                 return false;
             }
-            ;
-            _windows.Add(window);
-            return true;
-        }
-        internal static bool Remove(BaseWindow window)
-        {
-            return _windows.Remove(window);
         }
 
-        internal static bool ForumWindow_OnToggle(int idx)
+        private static void EnsureRoot()
         {
-            if (!Any() || _windows[0] is not ForumWindow window)
+            var skin = Skin.Current;
+            if (rootObject == null)
             {
-                return false;
+                rootObject = new GameObject("PopupLib Root");
+                UnityEngine.Object.DontDestroyOnLoad(rootObject);
+                rootObject.AddComponent<RectTransform>();
+                canvas = rootObject.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                scaler = rootObject.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+                rootObject.AddComponent<GraphicRaycaster>();
             }
-            Debug.DevMsg($"Changed Toggle item: {idx}");
-            window.HandleSelection(idx);
-            return true;
+            canvas.sortingOrder = SortingOrder;
+            scaler.referenceResolution = skin.ReferenceResolution;
+            scaler.matchWidthOrHeight = skin.MatchWidthOrHeight;
+
+            if (EventSystem.current == null)
+            {
+                Log.Warn("No EventSystem in the scene, creating one so windows can be clicked.");
+                var es = new GameObject("PopupLib EventSystem");
+                UnityEngine.Object.DontDestroyOnLoad(es);
+                es.AddComponent<EventSystem>();
+                es.AddComponent<StandaloneInputModule>();
+            }
         }
 
-        internal static bool Any()
+        internal static void Tick()
         {
-            return _windows.Any();
+            Components.ForumObject.PollDownloads();
+            if (open.Count == 0 && queue.Count == 0) return;
+
+            float dt = Time.unscaledDeltaTime;
+            foreach (var w in open.ToArray())
+            {
+                try { w.Tick(dt); }
+                catch (Exception e) { Log.Error("Window tick", e); }
+            }
+
+            HandleEscape();
+
+            if (open.Count == 0)
+            {
+                while (queue.Count > 0)
+                {
+                    var next = queue.Dequeue();
+                    next.IsQueued = false;
+                    if (OpenNow(next)) break;
+                }
+            }
         }
 
-        internal static BaseWindow? FirstOrDefault()
+        internal static void LateTick()
         {
-            return _windows.FirstOrDefault();
+            if (open.Count == 0) return;
+            foreach (var w in open.ToArray())
+            {
+                try { w.LateTick(); }
+                catch (Exception e) { Log.Error("Window late tick", e); }
+            }
         }
 
-        private static bool waitingForUnmanagedWindow = false;
-        private static bool waitingForShowReady = false;
-        internal static void Update()
+        internal static void OnSceneLoaded(string sceneName)
         {
-            if (!Any())
+            foreach (var w in open.ToArray())
+                if (w.CloseOnSceneChange) w.Close(CloseReason.SceneChange);
+        }
+
+        private static void HandleEscape()
+        {
+            if (escapeUnavailable || open.Count == 0) return;
+            try
             {
+                if (!Input.GetKeyDown(KeyCode.Escape)) return;
+            }
+            catch (Exception)
+            {
+                // The game may not ship the legacy input backend. Stop asking.
+                escapeUnavailable = true;
                 return;
             }
-            var window = _windows[0];
-            if (!window.IsLoaded)
-            {
-                Debug.DevMsg($"force-removing window <{window.GetType()}> due it being unloaded (did you load a new scene?)");
-                waitingForUnmanagedWindow = false;
-                waitingForShowReady = false;
-                try
-                {
-                    window.ForceClose();
-                }
-                catch (NullReferenceException)
-                {
-                    // ignore
-                }
-                if (window.AutoReset)
-                {
-                    try
-                    {
-                        window.InternalReset(true);
-                    }
-                    catch (Exception ex)
-                    {
-                        MelonLogger.Error(ex.ToString());
-                    }
-                }
-                return;
-            }
-            if (!window.Activated)
-            {
-                if (!window.IsShowReady)
-                {
-                    if (!waitingForShowReady)
-                    {
-                        Debug.DevMsg($"waiting for window to be ready <{window.GetType()}>");
-                        waitingForShowReady = true;
-                        waitingForUnmanagedWindow = false;
-                    }
-                    return;
-                }
-                waitingForShowReady = false;
-                if (window.MessageBox?.isActiveAndEnabled is true)
-                {
-                    if (!waitingForUnmanagedWindow)
-                    {
-                        Debug.DevMsg($"waiting for unmanaged window to close before showing <{window.GetType()}>");
-                        waitingForUnmanagedWindow = true;
-                    }
-                    return;
-                }
-                waitingForUnmanagedWindow = false;
-                try
-                {
-                    Debug.DevMsg($"managed show of <{window.GetType()}>");
-                    window.Show_Managed();
-                }
-                catch (Exception ex)
-                {
-                    MelonLogger.Error(ex.ToString());
-                    try
-                    {
-                        window.wrapperInstance.ResetFunctions();
-                    }
-                    catch (Exception ex2)
-                    {
-                        MelonLogger.Msg("Unexpected exception in window manager, some base game functions may be broken now");
-                        MelonLogger.Error(ex2.ToString());
-                    }
-                    _windows.RemoveAt(0);
-                    try
-                    {
-                        window.InvokeOnInternalException();
-                    }
-                    catch (Exception ex2)
-                    {
-                        MelonLogger.Error(ex2.ToString());
-                    }
-                    if (window.AutoReset)
-                    {
-                        try
-                        {
-                            window.InternalReset(true);
-                        }
-                        catch (Exception ex2)
-                        {
-                            MelonLogger.Error(ex2.ToString());
-                        }
-                    }
-                }
-                return;
-            }
-            if (!window.Completed)
-            {
-                return;
-            }
-            Debug.DevMsg($"removed <{window.GetType()}>");
-            _windows.RemoveAt(0);
-            if (window.AutoReset)
-            {
-                window.InternalReset(true);
-            }
+            var top = Top;
+            if (top != null && top.CloseOnEscape) top.Close(CloseReason.Escape);
         }
     }
 }

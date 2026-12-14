@@ -1,37 +1,23 @@
-﻿using LocalizeLib;
-using PopupLib.Records;
+using LocalizeLib;
+using PopupLib.UI.Elements;
 using PopupLib.UI.Windows.Abstract;
 
 namespace PopupLib.UI.Windows
 {
-    /// <summary>
-    /// Displays a simple message window.
-    /// </summary>
+    /// <summary>A message with a single OK button.</summary>
     public class MessageWindow : BaseMessageWindow
     {
-        public override bool IsLoaded => PopupUtils.CurrentScene == SceneDefinitions.MainMenu;
-        protected override bool IsShowReadyPrivate => IsLoaded;
+        public MessageWindow(LocalString message) : base(message) { }
 
-        internal static BaseMessageBoxWrapper wrapper = null!;
-        protected internal override BaseMessageBoxWrapper wrapperInstance => wrapper;
+        public MessageWindow(LocalString message, LocalString title) : base(message, title) { }
 
-        /// <param name="message">
-        /// The message to be displayed to the user.
-        /// </param>
-        public MessageWindow(LocalString message)
+        public LocalString ButtonText { get; set; } = CommonStrings.Ok;
+
+        public ActionButton OkButton { get; protected set; }
+
+        protected override void ComposeFooter(Row footer)
         {
-            Text = message;
-        }
-        /// <param name="message">
-        /// The message to be displayed to the user.
-        /// </param>
-        /// <param name="title">
-        /// The title of the window
-        /// </param>
-        public MessageWindow(LocalString message, LocalString title)
-        {
-            Title = title;
-            Text = message;
+            OkButton = footer.Add(new ActionButton(ButtonText ?? CommonStrings.Ok, () => Close(CloseReason.Button)));
         }
     }
 }

@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 [assembly: MelonIncompatibleAssemblies(new string[] { })]
 [assembly: MelonOptionalDependencies(new string[] { "KeybindManager" })]
-[assembly: MelonAdditionalDependencies(new string[] { })]
+[assembly: MelonAdditionalDependencies(new string[] { "LocalizeLib" })]
 //[assembly: MelonAuthorColor()]
 //[assembly: MelonColor()]
 

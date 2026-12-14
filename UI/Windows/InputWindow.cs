@@ -1,83 +1,110 @@
-﻿using LocalizeLib;
-using PopupLib.Records;
+using System;
+using LocalizeLib;
+using PopupLib.UI.Elements;
 using PopupLib.UI.Windows.Abstract;
 using PopupLib.UI.Windows.Interfaces;
-using System;
+using UnityEngine;
 
 namespace PopupLib.UI.Windows
 {
-    public class InputWindow : BaseTitleWindow, IResultWindow<string?>
+    /// <summary>
+    /// A text prompt. The result is the entered text, or null if the window was cancelled.
+    /// <see cref="Text"/> is optional and shows above the box.
+    /// </summary>
+    public class InputWindow : BaseMessageWindow, IResultWindow<string>
     {
-        public override bool IsLoaded => PopupUtils.CurrentScene == SceneDefinitions.MainMenu;
-        protected override bool IsShowReadyPrivate => IsLoaded;
-        /// <param name="title">
-        /// The message to be displayed the user with <code>PopupUtils.ShowInfo</code>
-        /// </param>
-        public InputWindow(LocalString? title = null)
-        {
-            Title = title;
-        }
+        private string result;
+        private bool confirmed;
 
-        internal static BaseMessageBoxWrapper wrapper = null!;
-        protected internal override BaseMessageBoxWrapper wrapperInstance => wrapper;
+        public InputWindow(LocalString title = null) : base(null, title) { }
 
-        private string? _result;
-        /// <summary>
-        /// The result of the input.
-        /// </summary>
-        /// <exception cref="InvalidOperationException">
-        /// Thrown when Completed is false.
-        /// </exception>
-        public string? Result
+        public string InitialText { get; set; } = string.Empty;
+        public LocalString Placeholder { get; set; }
+        public bool Multiline { get; set; }
+        public int CharacterLimit { get; set; }
+
+        /// <summary>Return false to grey out the OK button for the current text.</summary>
+        public Func<string, bool> Validator { get; set; }
+
+        public LocalString OkText { get; set; } = CommonStrings.Ok;
+        public LocalString CancelText { get; set; } = CommonStrings.Cancel;
+
+        public TextBox Input { get; protected set; }
+        public ActionButton OkButton { get; protected set; }
+        public ActionButton CancelButton { get; protected set; }
+
+        /// <summary>True if OK was pressed. Needed to tell an empty answer from a cancelled window.</summary>
+        public bool Confirmed
         {
             get
             {
-                if (!Completed)
-                {
-                    throw new InvalidOperationException("attempted to get result before completion");
-                }
-                ;
-                return _result;
+                if (!Completed) throw new InvalidOperationException("The window has not been answered yet.");
+                return confirmed;
             }
-            private set
-            {
-                _result = value;
-            }
-        }
-        protected override void HandleClose()
-        {
-            //PopupUtils.GetTerminal().m_InputField.placeholder.GetComponent<Text>().text = defaultPlaceholder;
-            PopupUtils.GetTerminal().m_InputField.text = "";
         }
 
-        private void OnNoClicked()
+        /// <exception cref="InvalidOperationException">The window has not completed yet.</exception>
+        public string Result
         {
-            _result = null;
-            OnClose();
-        }
-        private void OnYesClicked()
-        {
-            _result = PopupUtils.GetTerminal().m_InputField.text ?? "";
-            OnClose();
-        }
-
-        protected override void InitMessageBox()
-        {
-            base.InitMessageBox();
-            wrapper.OnNoClicked = OnNoClicked;
-            wrapper.OnYesClicked = OnYesClicked;
-        }
-        protected override void OnShow()
-        {
-            var msg = Title?.Current();
-            if (msg != null)
+            get
             {
-                PopupUtils.ShowInfo(msg);
+                if (!Completed) throw new InvalidOperationException("The window has not been answered yet.");
+                return result;
             }
         }
+
+        protected override void ComposeBody(Column body)
+        {
+            base.ComposeBody(body);
+
+            Input = body.Add(new TextBox(InitialText)
+            {
+                Multiline = Multiline,
+                CharacterLimit = CharacterLimit,
+                FocusOnOpen = true,
+            });
+            if (Placeholder != null) Input.PlaceholderLocal = Placeholder;
+            Input.Changed += _ => UpdateOk();
+            Input.EditEnded += OnEditEnded;
+        }
+
+        protected override void ComposeFooter(Row footer)
+        {
+            OkButton = footer.Add(new ActionButton(OkText ?? CommonStrings.Ok, Confirm));
+            CancelButton = footer.Add(new ActionButton(CancelText ?? CommonStrings.Cancel,
+                () => Close(CloseReason.Button), ButtonEmphasis.Secondary));
+            UpdateOk();
+        }
+
+        protected void Confirm()
+        {
+            if (!IsValid()) return;
+            result = Input != null ? Input.Value : InitialText;
+            confirmed = true;
+            Close(CloseReason.Button);
+        }
+
         protected override void OnReset()
         {
-            Result = default;
+            result = null;
+            confirmed = false;
+        }
+
+        private bool IsValid() => Validator == null || Validator(Input != null ? Input.Value : InitialText);
+
+        private void UpdateOk()
+        {
+            if (OkButton != null) OkButton.Interactable = IsValid();
+        }
+
+        private void OnEditEnded(string text)
+        {
+            // EditEnded also fires when the box simply loses focus, only Enter counts as a confirmation.
+            if (Multiline) return;
+            bool enter;
+            try { enter = UnityEngine.Input.GetKey(KeyCode.Return) || UnityEngine.Input.GetKey(KeyCode.KeypadEnter); }
+            catch (Exception) { enter = false; }
+            if (enter) Confirm();
         }
     }
 }

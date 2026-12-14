@@ -1,210 +1,197 @@
-﻿using HarmonyLib;
-using KeybindManager;
-using LocalizeLib;
-using MelonLoader;
-using PopupLib.Records;
-using PopupLib.UI.Windows.Abstract;
-using PopupLib.UI.Windows.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Collections.Specialized;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using LocalizeLib;
+using PopupLib.UI.Elements;
+using PopupLib.UI.Windows.Abstract;
+using PopupLib.UI.Windows.Interfaces;
 using UnityEngine;
-using KeybindUtils = KeybindManager.Utils;
-using LocalizeUtils = LocalizeLib.Utils;
-
 
 namespace PopupLib.UI.Windows
 {
-    public sealed class KeybindWindow : BaseMessageWindow, IResultWindow<KeybindWindow.Output?>
+    /// <summary>
+    /// Lets the player press the keys of a keybind. Every key that is pressed is added to the list, pressing it
+    /// again takes it out. Return, or the OK button, accepts the keybind. Needs KeybindManager.
+    /// </summary>
+    public class KeybindWindow : BaseMessageWindow, IResultWindow<KeybindWindow.Output>
     {
-        static KeybindWindow()
+        private static readonly LocalString DefaultText = "Press a key to add it:\n{0}\nConfirm to accept this keybind.";
+        private static readonly LocalString DefaultTitle = "Keybind";
+
+        private readonly List<KeyCode> keys = new List<KeyCode>();
+        private IKeyBackend backend;
+        private Output result;
+        private Label keyLabel;
+
+        public KeybindWindow() : this(DefaultText, DefaultTitle) { }
+
+        public KeybindWindow(LocalString formattableText) : this(formattableText, DefaultTitle) { }
+
+        public KeybindWindow(LocalString formattableText, LocalString title) : base(formattableText ?? DefaultText, title ?? DefaultTitle)
         {
-            var type = AccessTools.TypeByName("KeybindManager.ModMain");
-            IsKeybindManagerLoaded = type is not null;
+            if (!IsKeybindManagerLoaded)
+                throw new InvalidOperationException("KeybindWindow needs the KeybindManager mod.");
+            TextAlignment = TextAnchor.MiddleCenter;
         }
-        private AnyNoMousePressInfo? _anyPressInfo;
-        private ObservableCollection<KeyCode> _keys;
-        private string? _keysAsString;
-        private Output? _result;
-        public Output? Result
+
+        /// <summary>True if KeybindManager is installed. KeybindWindow cannot be created without it.</summary>
+        public static bool IsKeybindManagerLoaded => ModMain.IsKeybindsLoaded;
+
+        public LocalString OkText { get; set; } = CommonStrings.Ok;
+        public LocalString CancelText { get; set; } = CommonStrings.Cancel;
+        public LocalString ClearText { get; set; } = CommonStrings.Clear;
+
+        public ActionButton OkButton { get; protected set; }
+
+        /// <summary>The keys picked so far, in the order they were pressed.</summary>
+        public IReadOnlyList<KeyCode> CurrentKeys => keys;
+
+        /// <exception cref="InvalidOperationException">The window has not completed yet.</exception>
+        public Output Result
         {
             get
             {
-                if (!Completed)
-                {
-                    throw new InvalidOperationException("attempted to get result before completion");
-                }
-                ;
-                return _result;
-            }
-            private set
-            {
-                _result = value;
+                if (!Completed) throw new InvalidOperationException("The window has not completed yet.");
+                return result ?? Output.Cancel;
             }
         }
-        private KeybindListener? _listener;
 
-        public static bool IsKeybindManagerLoaded { get; private set; }
-        public override bool IsLoaded => PopupUtils.CurrentScene == SceneDefinitions.MainMenu || PopupUtils.CurrentScene == SceneDefinitions.InGame;
-        protected override bool IsShowReadyPrivate => IsLoaded;
-        public class Output
+        public sealed class Output
         {
-            private protected Output(ReadOnlyCollection<KeyCode>? keys, string? keysAsString, bool cancelled)
+            internal static readonly Output Cancel = new Output(new KeyCode[0], string.Empty, true);
+
+            internal Output(IList<KeyCode> keys, string keysAsString, bool cancelled)
             {
-                Keys = keys;
+                Keys = new ReadOnlyCollection<KeyCode>(keys.ToArray());
                 KeysAsString = keysAsString;
                 Cancelled = cancelled;
             }
-            public ReadOnlyCollection<KeyCode>? Keys { get; }
-            public string? KeysAsString { get; }
+
+            public ReadOnlyCollection<KeyCode> Keys { get; }
+
+            /// <summary>The keys in the format KeybindManager reads from config files.</summary>
+            public string KeysAsString { get; }
+
             public bool Cancelled { get; }
         }
-        private class OutputInstance : Output
-        {
-            public OutputInstance(ReadOnlyCollection<KeyCode>? keys, string? keysAsString, bool cancelled) : base(keys, keysAsString, cancelled) { }
-        }
-        private static Output CreateOutput(ReadOnlyCollection<KeyCode>? keys, string? keysAsString, bool cancelled)
-        {
-            return new OutputInstance(keys, keysAsString, cancelled);
-        }
-        private static readonly LocalString UnformattedText = new()
-        {
-            English = "Press a key to add it:\n{0}\nConfirm to accept this keybind.",
-            ChineseSimplified = null!,
-            ChineseTraditional = null!,
-            Japanese = null!,
-            Korean = null!,
-        };
-        private static readonly LocalString KeybindTitle = new()
-        {
-            English = "Keybind",
-            ChineseSimplified = null!,
-            ChineseTraditional = null!,
-            Japanese = null!,
-            Korean = null!,
-        };
 
-        public KeybindWindow() : this(null, null)
+        protected override void ComposeBody(Column body)
         {
-        }
-        public KeybindWindow(LocalString? formattableText) : this(formattableText, null)
-        {
-        }
-        public KeybindWindow(LocalString? formattableText, LocalString? title)
-        {
-            if (!IsKeybindManagerLoaded)
-            {
-                throw new InvalidOperationException($"'{nameof(KeybindWindow)}' cannot be used if '{nameof(KeybindManager)}' is missing");
-            }
-            // this is called seperately so that we don't get an exception by initializing a variable of an unknown type,
-            // and the 'prettier' exception gets outputted instead.
-            Init(formattableText, title);
-        }
-        [MemberNotNull(nameof(_keys))]
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private void Init(LocalString? formattableText, LocalString? title)
-        {
-            title ??= KeybindTitle.Copy();
-            formattableText ??= UnformattedText.Copy();
-            if (!LocalizeUtils.IsFormattable(formattableText, 1))
-            {
-                throw new ArgumentException("text must be formattable to display current keybind", nameof(formattableText));
-            }
-            _keys = new();
-            _keys.CollectionChanged += CollectionChangedEvent;
-        }
-        private void CollectionChangedEvent(object? sender, NotifyCollectionChangedEventArgs e)
-        {
-            UpdateText();
+            keys.Clear();
+            MessageLabel = null;
+            keyLabel = body.Add(new Label(string.Empty) { Alignment = TextAlignment });
+            keyLabel.Source = FormatText;
+            MessageLabel = keyLabel;
         }
 
-        ~KeybindWindow()
+        protected override void ComposeFooter(Row footer)
         {
-            _listener?.Dispose();
-        }
-        protected override void HandleClose()
-        {
-            base.HandleClose();
-            _listener?.Dispose();
-        }
-        protected override void HandleManagedShow()
-        {
-            UpdateText();
-            _listener = new("AnyNoMouse");
-            _listener.OnTick += OnTick;
-            base.HandleManagedShow();
+            OkButton = footer.Add(new ActionButton(OkText ?? CommonStrings.Ok, Confirm));
+            footer.Add(new ActionButton(ClearText ?? CommonStrings.Clear, () => keys.Clear(), ButtonEmphasis.Secondary));
+            footer.Add(new ActionButton(CancelText ?? CommonStrings.Cancel, () => Close(CloseReason.Button), ButtonEmphasis.Secondary));
+            OkButton.Interactable = false;
         }
 
-        private static readonly HashSet<KeyCode> excludedKeys = new() { KeyCode.Return };
-        private void OnTick(KeybindListener listener)
+        protected override void OnShown()
         {
-            if (_anyPressInfo is null)
-            {
-                if (listener.PressInfos.Count != 1 || listener.PressInfos[0] is not AnyNoMousePressInfo anyNoMousePressInfo)
-                {
-                    return;
-                }
-                _anyPressInfo = anyNoMousePressInfo;
-            }
-            foreach (var pressInfo in _anyPressInfo.PressedKeys)
-            {
-                if (pressInfo.State == KeyState.Press)
-                {
-                    var key = pressInfo.Key;
-                    // if we couldn't remove it (e.g. it wasn't in the list), add the key instead.
-                    if (!excludedKeys.Contains(key) && !_keys.Remove(key))
-                    {
-                        _keys.Add(key);
-                    }
-                }
-            }
+            backend = CreateBackend();
         }
-        private void UpdateText()
+
+        protected override void OnTick(float deltaTime)
         {
-            if (_keys is null)
+            if (backend == null) return;
+
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
             {
+                Confirm();
                 return;
             }
 
-            _keysAsString = KeybindUtils.GetKeybindString(false, _keys);
-            if (!LocalizeUtils.TryFormatAll(UnformattedText, out Text, _keysAsString))
+            foreach (var key in backend.TakePressed())
             {
-                MelonLogger.Error($"<{nameof(KeybindWindow)}> text was changed to an unformattable text during runtime, force-closing...");
-                ForceClose();
-                return;
+                if (key == KeyCode.Return || key == KeyCode.KeypadEnter) continue;
+                if (!keys.Remove(key)) keys.Add(key);
             }
-            if (MessageBox is not null)
-            {
-                SetText();
-            }
+            if (OkButton != null) OkButton.Interactable = keys.Count > 0;
         }
-        protected override void InitMessageBox()
+
+        protected override void OnClosed(CloseReason reason)
         {
-            base.InitMessageBox();
-            wrapper.OnNoClicked = OnNoClicked;
-            wrapper.OnYesClicked = OnYesClicked;
+            DisposeBackend();
         }
-        private void OnNoClicked()
-        {
-            _result = CreateOutput(null, null, true);
-        }
-        private void OnYesClicked()
-        {
-            _result = CreateOutput(_keys?.ToList().AsReadOnly(), _keysAsString, false);
-        }
+
         protected override void OnReset()
         {
-            base.OnReset();
-            _result = null;
-            _anyPressInfo = null;
-            _listener?.Dispose();
-            _keys?.Clear();
+            result = null;
+            keys.Clear();
         }
-        internal static BaseMessageBoxWrapper wrapper = null!;
-        protected internal override BaseMessageBoxWrapper wrapperInstance => wrapper;
+
+        private void Confirm()
+        {
+            if (keys.Count == 0 || backend == null) return;
+            result = new Output(keys, backend.ToConfigString(keys), false);
+            Close(CloseReason.Button);
+        }
+
+        private string FormatText()
+        {
+            string shown = keys.Count == 0 ? "-" : string.Join(" + ", keys.Select(k => k.ToString()));
+            string format = Text != null ? Text.Current() : "{0}";
+            try { return string.Format(format, shown); }
+            catch (FormatException) { return format; }
+        }
+
+        private void DisposeBackend()
+        {
+            var old = backend;
+            backend = null;
+            try { old?.Dispose(); }
+            catch (Exception e) { Log.Error("Releasing the key listener", e); }
+        }
+
+        // Nothing outside this method and KeybindBackend may touch a KeybindManager type, so the window can
+        // be loaded without the mod.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IKeyBackend CreateBackend()
+        {
+            if (!ModMain.IsKeybindsLoaded) return null;
+            return new KeybindBackend();
+        }
+    }
+
+    internal interface IKeyBackend : IDisposable
+    {
+        /// <summary>Keys that went down this frame.</summary>
+        IEnumerable<KeyCode> TakePressed();
+
+        string ToConfigString(IEnumerable<KeyCode> keys);
+    }
+
+    internal sealed class KeybindBackend : IKeyBackend
+    {
+        private const KeyCode AnyNoMouse = (KeyCode)1000004;
+        private readonly KeybindManager.KeybindListener listener = new KeybindManager.KeybindListener(AnyNoMouse);
+
+        public IEnumerable<KeyCode> TakePressed()
+        {
+            var pressed = new List<KeyCode>();
+            foreach (var info in KeybindManager.KeybindListener.SpecialKeyDict[AnyNoMouse].PressedKeys)
+            {
+                if (info.State == KeybindManager.KeyState.Press) pressed.Add(info.Key);
+            }
+            return pressed;
+        }
+
+        public string ToConfigString(IEnumerable<KeyCode> keys)
+        {
+            return KeybindManager.Utils.GetKeybindString(false, keys);
+        }
+
+        public void Dispose()
+        {
+            listener.Dispose();
+        }
     }
 }

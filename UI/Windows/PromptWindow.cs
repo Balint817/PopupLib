@@ -1,83 +1,52 @@
-﻿using LocalizeLib;
-using PopupLib.Records;
+using System;
+using LocalizeLib;
+using PopupLib.UI.Elements;
 using PopupLib.UI.Windows.Abstract;
 using PopupLib.UI.Windows.Interfaces;
-using System;
 
 namespace PopupLib.UI.Windows
 {
-
+    /// <summary>A yes or no question. The result is true only if Yes was pressed.</summary>
     public class PromptWindow : BaseMessageWindow, IResultWindow<bool?>
     {
-        public override bool IsLoaded => PopupUtils.CurrentScene == SceneDefinitions.MainMenu || PopupUtils.CurrentScene == SceneDefinitions.InGame;
-        protected override bool IsShowReadyPrivate => IsLoaded;
+        private bool? result;
 
-        internal static BaseMessageBoxWrapper wrapper = null!;
-        protected internal override BaseMessageBoxWrapper wrapperInstance => wrapper;
+        public PromptWindow(LocalString message) : base(message) { }
 
-        private bool? _result;
-        /// <summary>
-        /// The result of the prompt.
-        /// </summary>
-        /// <exception cref="InvalidOperationException">
-        /// Thrown when Completed is false.
-        /// </exception>
+        public PromptWindow(LocalString message, LocalString title) : base(message, title) { }
 
+        public LocalString YesText { get; set; } = CommonStrings.Yes;
+        public LocalString NoText { get; set; } = CommonStrings.No;
+
+        public ActionButton YesButton { get; protected set; }
+        public ActionButton NoButton { get; protected set; }
+
+        /// <summary>True for Yes, false for No. Null if the window was closed some other way.</summary>
+        /// <exception cref="InvalidOperationException">The window has not completed yet.</exception>
         public bool? Result
         {
             get
             {
-                if (!Completed)
-                {
-                    throw new InvalidOperationException("attempted to get result before completion");
-                }
-                ;
-                return _result;
-            }
-            private set
-            {
-                _result = value;
+                if (!Completed) throw new InvalidOperationException("The prompt has not been answered yet.");
+                return result;
             }
         }
-        protected override void InitMessageBox()
+
+        protected override void ComposeFooter(Row footer)
         {
-            base.InitMessageBox();
-            wrapper.OnNoClicked = OnNoClicked;
-            wrapper.OnYesClicked = OnYesClicked;
+            YesButton = footer.Add(new ActionButton(YesText ?? CommonStrings.Yes, () => Answer(true)));
+            NoButton = footer.Add(new ActionButton(NoText ?? CommonStrings.No, () => Answer(false), ButtonEmphasis.Secondary));
         }
 
-        /// <param name="message">
-        /// The message to be displayed to the user.
-        /// </param>
-        public PromptWindow(LocalString message)
+        protected void Answer(bool yes)
         {
-            Text = message;
-        }
-        /// <param name="message">
-        /// The message to be displayed to the user.
-        /// </param>
-        /// <param name="title">
-        /// The title of the window
-        /// </param>
-        public PromptWindow(LocalString message, LocalString title)
-        {
-            Title = title;
-            Text = message;
+            result = yes;
+            Close(CloseReason.Button);
         }
 
-        internal void OnNoClicked()
-        {
-            Result = false;
-            OnClose();
-        }
-        internal void OnYesClicked()
-        {
-            Result = true;
-            OnClose();
-        }
         protected override void OnReset()
         {
-            Result = default;
+            result = null;
         }
     }
 }
