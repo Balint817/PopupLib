@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using PopupLib.UI.Styling;
 using PopupLib.UI.Windows;
 using PopupLib.UI.Windows.Abstract;
@@ -23,7 +24,11 @@ namespace PopupLib.UI
         private static CanvasScaler scaler;
         private static bool escapeUnavailable;
 
-        /// <summary>Sorting order of the overlay canvas. The game's own overlays sit well below the default.</summary>
+        /// <summary>
+        /// Sorting order of the overlay canvas. The default stays one below the canvas that holds the game's own
+        /// tips and toasts, so a toast is still visible over an open window. When that canvas cannot be found
+        /// the value is used as it is.
+        /// </summary>
         public static int SortingOrder { get; set; } = 30000;
 
         public static IReadOnlyList<BaseWindow> OpenWindows => open;
@@ -118,7 +123,7 @@ namespace PopupLib.UI
                 scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
                 rootObject.AddComponent<GraphicRaycaster>();
             }
-            canvas.sortingOrder = SortingOrder;
+            canvas.sortingOrder = ResolveSortingOrder();
             scaler.referenceResolution = skin.ReferenceResolution;
             scaler.matchWidthOrHeight = skin.MatchWidthOrHeight;
 
@@ -129,6 +134,28 @@ namespace PopupLib.UI
                 UnityEngine.Object.DontDestroyOnLoad(es);
                 es.AddComponent<EventSystem>();
                 es.AddComponent<StandaloneInputModule>();
+            }
+        }
+
+        private static int ResolveSortingOrder()
+        {
+            try
+            {
+                var type = Interop.Il2.FindGameType("PnlTipsManager");
+                if (type == null) return SortingOrder;
+                const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy;
+                object instance = type.GetProperty("instance", flags)?.GetValue(null) ?? type.GetField("instance", flags)?.GetValue(null);
+                var component = instance as Component;
+                if (component == null) return SortingOrder;
+                var tips = component.GetComponentInParent<Canvas>();
+                if (tips == null) return SortingOrder;
+                int order = tips.rootCanvas.sortingOrder;
+                return Math.Min(SortingOrder, order - 1);
+            }
+            catch (Exception e)
+            {
+                Log.Debug("Could not read the tips canvas order: " + e.Message);
+                return SortingOrder;
             }
         }
 
