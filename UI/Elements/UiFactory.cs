@@ -73,7 +73,8 @@ namespace PopupLib.UI.Elements
             button.targetGraphic = image;
             button.transition = skin.ButtonTransition;
             button.colors = skin.ButtonColors;
-            button.spriteState = skin.ButtonSpriteState;
+            if (skin.ButtonTransition == Selectable.Transition.SpriteSwap)
+                button.spriteState = skin.ButtonSpriteState;
         }
     }
 }

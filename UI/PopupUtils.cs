@@ -16,8 +16,6 @@ namespace PopupLib.UI
         private static MenuType activeMenu = MenuType.None;
         private static bool searchOpen;
         private static bool paused;
-        private static MethodInfo showInfoMethod;
-        private static bool showInfoResolved;
 
         public static string CurrentScene
         {
@@ -88,36 +86,33 @@ namespace PopupLib.UI
             ShowToast(text);
         }
 
-        public static void ShowInfoAndLog(LocalString message, bool forceEnglishLog = false)
+        /// <summary>Shows the toast and logs it. The log line is English unless <paramref name="forceEnglishLog"/> is false, as in 2.1.2.</summary>
+        public static void ShowInfoAndLog(LocalString message, bool forceEnglishLog = true)
         {
             if (message == null) return;
             Log.Info(forceEnglishLog ? message.English : message.Current());
             ShowToast(message.Current());
         }
 
-        public static void ShowInfoAndLog(LocalString message, ConsoleColor color, bool forceEnglishLog = false)
+        public static void ShowInfoAndLog(LocalString message, ConsoleColor color, bool forceEnglishLog = true)
         {
             if (message == null) return;
             Log.Info(forceEnglishLog ? message.English : message.Current(), color);
             ShowToast(message.Current());
         }
 
+        public static void ShowInfoAndLog(LocalString message, bool forceEnglishLog, ConsoleColor color)
+            => ShowInfoAndLog(message, color, forceEnglishLog);
+
         private static void ShowToast(string text)
         {
             try
             {
-                if (!showInfoResolved)
-                {
-                    showInfoResolved = true;
-                    var type = Il2.FindGameType("ShowText");
-                    showInfoMethod = type?.GetMethod("ShowInfo", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
-                    if (showInfoMethod == null) Log.Warn("ShowText.ShowInfo was not found, toasts are unavailable.");
-                }
-                showInfoMethod?.Invoke(null, new object[] { text });
+                GameShowText.ShowInfo(text);
             }
             catch (Exception e)
             {
-                Log.Debug("Toast failed: " + e.Message);
+                Log.Warn("Could not show the message \"" + text + "\": " + e);
             }
         }
     }

@@ -21,10 +21,11 @@ namespace PopupLib.UI
             public readonly string Type;
             public readonly string Method;
             public readonly Handler Handler;
-            public Rule(string type, string method, Handler handler) { Type = type; Method = method; Handler = handler; }
+            public readonly bool Inherited;
+            public Rule(string type, string method, Handler handler, bool inherited = false) { Type = type; Method = method; Handler = handler; Inherited = inherited; }
         }
 
-        private static readonly Dictionary<MethodBase, Handler> handlers = new();
+        private static readonly Dictionary<MethodBase, Handler> handlers = new Dictionary<MethodBase, Handler>();
         private static bool menuSceneSeen;
 
         public static void Install(HarmonyLib.Harmony harmony)
@@ -41,7 +42,9 @@ namespace PopupLib.UI
                     {
                         // Declared methods only, an inherited one would also fire for every sibling class.
                         // Every overload counts, some of the targets have more than one.
-                        const BindingFlags flags = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+                        // A rule marked Inherited also accepts a method declared in a base class; its handler has to
+                        // check the instance, because the base method runs for every sibling class too.
+                        var flags = (rule.Inherited ? BindingFlags.Default : BindingFlags.DeclaredOnly) | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
                         foreach (var method in type.GetMethods(flags))
                         {
                             if (method.Name != rule.Method || method.IsAbstract) continue;
@@ -165,7 +168,10 @@ namespace PopupLib.UI
             yield return new Rule("GameMainPnlPause", "Show", (_, a) => PopupUtils.IsGamePaused = true);
             yield return new Rule("GameMainPnlPause", "OnYesClicked", (_, a) => PopupUtils.IsGamePaused = false);
             yield return new Rule("PnlMusicTag", "OnEnablePnl", (_, a) => PopupUtils.IsSearchOpen = true);
-            yield return new Rule("PnlMusicTag", "OnDisable", (_, a) => PopupUtils.IsSearchOpen = false);
+            yield return new Rule("PnlMusicTag", "OnDisable", (i, a) =>
+            {
+                if (i != null && i.GetType().Name == "PnlMusicTag") PopupUtils.IsSearchOpen = false;
+            }, inherited: true);
         }
 
         private static void SetFromGameMenu(int value)

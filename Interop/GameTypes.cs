@@ -8,9 +8,11 @@ global using GameMessageBox = Assets.Scripts.UI.Tips.AbstractMessageBox;
 global using GameButtonType = Assets.Scripts.UI.Tips.ButtonType;
 global using GameCanvasScaler = UICanvasScalerHandle;
 global using GameDatabase = Assets.Scripts.Database.GlobalDataBase;
+global using GameShowText = Assets.Scripts.UI.Controls.ShowText;
 #else
 global using GameMessageBox = Il2CppAssets.Scripts.UI.Tips.AbstractMessageBox;
 global using GameButtonType = Il2CppAssets.Scripts.UI.Tips.ButtonType;
 global using GameCanvasScaler = Il2Cpp.UICanvasScalerHandle;
 global using GameDatabase = Il2CppAssets.Scripts.Database.GlobalDataBase;
+global using GameShowText = Il2CppAssets.Scripts.UI.Controls.ShowText;
 #endif
